@@ -5,7 +5,11 @@
 import { S } from './state.js';
 
 const HUB = 'https://open.neis.go.kr/hub/';
-export const neisKey = () => (S.school?.neisKey || '').trim();
+// 인증키: 내 인증키(교사 개인 설정, desks.neisKey)가 있으면 그것, 없으면 학교 인증키(관리자 설정). 동료 교사들이 각자 키를 넣으면 하루 조회 한도를 나눠 쓴다.
+export const myNeisKey = () => (S.desk?.neisKey || '').trim();
+export const schoolNeisKey = () => (S.school?.neisKey || '').trim();
+export const neisKey = () => myNeisKey() || schoolNeisKey();
+export const keySource = () => (myNeisKey() ? '내 인증키' : schoolNeisKey() ? '학교 인증키' : '');
 export const neisSchool = () => ({ office: S.school?.mealOffice || 'R10', school: S.school?.mealSchool || '8750361', name: S.school?.mealSchoolName || '포항명도학교', kind: S.school?.neisKind || '' });
 
 const MSG = {
@@ -94,7 +98,8 @@ export async function weekTimetable(mondayIso, grade, cls, kind = neisSchool().k
   rows.forEach((r) => { const d = new Date(iso(r.ALL_TI_YMD) + 'T00:00:00').getDay(); const k = d >= 1 && d <= 5 ? d : 0; const p = Number(r.PERIO); if (k && p) cells[`${k}-${p}`] = cleanSubject(r.ITRT_CNTNT); });
   return { cells, sample, n: rows.length };
 }
-export const cleanSubject = (s) => String(s || '').replace(/^\s*[-·]\s*/, '').replace(/\s+/g, ' ').trim();
+// 과목 이름 정리: 앞의 「[기]」(기본교육과정)·「[공]」 같은 대괄호 표시와 「- 」를 뺀다(교수님 확정 2026-12-02).
+export const cleanSubject = (s) => String(s || '').replace(/^\s*(\[[^\]]{1,4}\]\s*)+/, '').replace(/^\s*[-·]\s*/, '').replace(/\s+/g, ' ').trim();
 
 /* ---------- 나이스 입력 글자 수(바이트) ---------- */
 // 나이스 학교생활기록부 입력란: 한글·한자·전각 기호 3바이트, 영문·숫자·반각 기호·띄어쓰기 1바이트, 줄바꿈(Enter) 2바이트.

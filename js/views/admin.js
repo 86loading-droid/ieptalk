@@ -1,6 +1,6 @@
 // 관리 화면: 구글 계정 초대(역할 지정), 구성원 관리, 학사일정·경고 기준, 가상 학생 예시
 import { esc, toast } from '../util.js';
-import { S, on, rerender, ROLE_LABEL, avatar, teachers, aides, nameOf, student } from '../state.js';
+import { S, on, rerender, ROLE_LABEL, avatar, teachers, aides, nameOf, student, isAdmin } from '../state.js';
 import { ACTION_LABEL, KIND_LABEL } from '../access.js';
 import { fmtDateTime, toast as toast2 } from '../util.js';
 import { DEFAULT_PLACE, findSchool, resetPlaceCache } from './widgets.js';
@@ -67,6 +67,11 @@ export function render() {
     <div class="btns"><button type="button" class="primary" data-act="acad-import">파일 올리기</button><button type="button" class="ghost" data-act="acad-neis">나이스에서 불러오기</button><a class="btn-link sm" href="#/calendar">달력 보기</a></div>
     <p class="small muted">지금 들어 있는 학사일정 ${S.acad.length}건</p>
   </section>
+  <section class="card"><h2 class="h3">다른 계정·학교 계정으로 옮기기</h2>
+    <p class="small">학교 설정(학교·나이스 코드·학교급·학기 날짜·지원팀 명부와 기준·사후 기록 기준)과 학사일정을 파일 하나로 내려받아, 새 계정(학교 계정)의 IEP톡 관리 화면에서 그대로 올립니다. 학생·IEP·기록은 들어가지 않습니다.</p>
+    <div class="btns"><button type="button" class="ghost" data-act="cfg-export">설정 내려받기</button><label class="btn-link ghost"><input type="file" accept=".json" class="sr-only" data-cfg-import>설정 파일 올리기</label></div>
+    <label class="chk small"><input type="checkbox" data-cfg-key> 내려받을 때 나이스 학교 인증키도 넣기(새 학교 계정에서 다른 인증키를 쓰면 빼세요)</label>
+  </section>
   <section class="card"><h2 class="h3">시험용 봇 교사</h2>
     <p class="small">로그인하지 않는 시험용 교사입니다. 봇에게 공지·예약·메시지를 보내면 몇 초 뒤 자동으로 답하고, 아래 버튼으로 봇이 나에게 알림을 보내게 할 수 있습니다.</p>
     ${botMembers().length ? `<ul class="rows">${botMembers().map((b) => `<li><span class="grow"><b>${esc(b.name)}</b> <small class="muted">${esc(b.title || '')}</small><br>
@@ -128,6 +133,31 @@ on('neis-test', async (el) => {
     const ev = await neis('SchoolSchedule', { ATPT_OFCDC_SC_CODE: sc.office, SD_SCHUL_CODE: sc.school, AA_FROM_YMD: `${y}0301`, AA_TO_YMD: `${y + 1}0228` }, { maxPages: 1 });
     out.textContent = `${sc.name}: 학급 ${cl.total}개, ${y}학년도 학사일정 ${ev.total}건 · ${neisKey() ? (ev.rows.length >= Math.min(ev.total, 1000) ? '인증키 정상(전체 받기 가능)' : '인증키 확인 필요') : '인증키 없음 — 맛보기 5건만 받습니다'} (저장 전이면 저장 뒤 다시 시험하세요)`;
   } catch (err) { out.textContent = `연결 실패: ${err.message}`; }
+});
+// 설정 옮기기: 학생 자료 없이 학교 설정과 학사일정만. 받은 쪽은 같은 날짜·이름 일정을 건너뛴다.
+const CFG_SKIP = ['id', 'createdAt', 'updatedAt', 'owner'];
+on('cfg-export', () => {
+  const withKey = document.querySelector('[data-cfg-key]')?.checked;
+  const school = Object.fromEntries(Object.entries(S.school || {}).filter(([k]) => !CFG_SKIP.includes(k) && (withKey || k !== 'neisKey')));
+  const acad = S.acad.filter((a) => !a.sample).map(({ id, createdBy, createdAt, ...a }) => a);
+  const blob = new Blob([JSON.stringify({ app: 'IEP톡', kind: 'settings', v: 1, at: new Date().toISOString(), school, acad }, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `IEP톡_설정_${(S.school?.mealSchoolName || '학교').replace(/\s/g, '')}_${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  toast(`학교 설정과 학사일정 ${acad.length}건을 내려받았습니다`);
+});
+document.addEventListener('change', async (e) => {
+  if (!e.target.matches?.('[data-cfg-import]') || !isAdmin()) return;
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (j.app !== 'IEP톡' || j.kind !== 'settings') throw new Error('IEP톡 설정 파일이 아닙니다');
+    const school = Object.fromEntries(Object.entries(j.school || {}).filter(([k]) => !CFG_SKIP.includes(k)));
+    await S.store.saveSchool(school);
+    const have = new Set(S.acad.map((a) => a.date + '|' + a.title)); let n = 0;
+    for (const a of j.acad || []) { if (!a.date || !a.title || have.has(a.date + '|' + a.title)) continue; await S.store.create('acad', {}, { ...a, createdBy: S.me.uid, createdAt: Date.now() }); n++; }
+    toast(`학교 설정과 학사일정 ${n}건을 옮겨 왔습니다`); rerender();
+  } catch (err) { toast(`설정 파일을 올리지 못했습니다: ${err.message}`); }
+  e.target.value = '';
 });
 on('acc-log-filter', (el) => { S.ui.accLog = el.value; rerender(); });
 on('inv-del', async (el) => { if (!confirmInline(el)) return; await S.store.remove('invites', {}, el.dataset.id); });

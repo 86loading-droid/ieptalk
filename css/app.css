@@ -1074,3 +1074,10 @@ textarea.ig-edit { display: block; width: 100%; min-height: 18rem; resize: verti
 .tt-neis-opts { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: center; margin: .3rem 0; }
 .nt-neis-ta { width: 100%; }
 .nb-tbl input { width: 100%; }
+.neis-status { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .8rem; }
+.neis-step h2 { display: flex; align-items: center; gap: .5rem; }
+.neis-no { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; background: var(--line); font-size: .9rem; font-weight: 800; color: var(--text); }
+.neis-step.done .neis-no { background: var(--primary); color: #fff; }
+.neis-key { display: flex; flex-wrap: wrap; gap: .5rem; align-items: flex-end; margin: .4rem 0; }
+.neis-key label { flex: 1 1 18rem; } .neis-key input { width: 100%; font-family: ui-monospace, monospace; }
+.neis-classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .3rem .8rem; margin: .4rem 0 .6rem; }
