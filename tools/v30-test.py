@@ -103,7 +103,7 @@ async def main():
       await pg.click('[data-act="tt-edit"]'); await pg.wait_for_timeout(300)
       await pg.click('.modal .tt-neis summary'); await pg.wait_for_timeout(600)
       chk(await pg.locator('.modal [name=ng] option').count() == 3, 'grades listed')
-      await pg.select_option('.modal [name=ng]', '2'); await pg.select_option('.modal [name=nc]', '1')
+      await pg.select_option('.modal [name=ng]', '초등학교|2'); await pg.select_option('.modal [name=nc]', '1')
       await pg.fill('.modal [name=nw]', '2027-03-08')
       await pg.uncheck('.modal [name=nempty]')
       await pg.click('.modal [data-neis-tt]'); await pg.wait_for_timeout(500)

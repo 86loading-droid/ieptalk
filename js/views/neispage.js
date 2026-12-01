@@ -3,7 +3,7 @@
 import { esc, toast, todayStr } from '../util.js';
 import { S, on, rerender, isAdmin } from '../state.js';
 import { saveDesk, desk } from './desk.js';
-import { neis, neisSchool, myNeisKey, schoolNeisKey, keySource, findSchool, schoolSchedule, classList, weekTimetable } from '../neis.js';
+import { neis, neisSchool, myNeisKey, schoolNeisKey, keySource, findSchool, schoolSchedule, classList, weekTimetable, classLabel } from '../neis.js';
 import { finalize, catOf } from '../importer.js';
 
 const PORTAL = 'https://open.neis.go.kr/';
@@ -31,7 +31,7 @@ export function render() {
     <div class="btns"><button type="button" class="primary" data-act="neis-acad" data-mode="add">새 일정만 넣기</button><button type="button" class="ghost" data-act="neis-acad" data-mode="resync" ${nAcad ? '' : 'disabled'}>나이스로 넣은 일정 지우고 다시 맞추기</button><button type="button" class="ghost" data-act="acad-neis">하나씩 확인하며 넣기</button></div>
     <p class="small muted" aria-live="polite">${esc(u.msg.acad || '')}</p>` : '<p class="small muted">학사일정은 관리자가 넣습니다. 넣은 일정은 일정·예약 달력과 첫 화면 D-Day에 보입니다.</p>')}
   ${step(5, '내 시간표 채우기', Object.keys(desk().cells || {}).length > 0, `<p class="small">내가 수업하는 학급을 고르면 이번 주 나이스 학급 시간표에서 과목을 가져와 내 주간 시간표의 빈 칸에 「과목 학년-반」으로 넣습니다. 특수학급처럼 여러 학급을 맡으면 여러 개 고르세요.</p>
-    ${u.classes ? `<div class="neis-classes">${u.classes.map((c) => { const k = `${c.grade}-${c.cls}`; return `<label class="chk"><input type="checkbox" data-neis-cls="${esc(k)}" ${u.pick.includes(k) ? 'checked' : ''}> ${esc(c.grade)}학년 ${esc(c.cls)}반</label>`; }).join('')}</div>
+    ${u.classes ? `<div class="neis-classes">${u.classes.map((c) => { const k = `${c.course}|${c.grade}|${c.cls}`; return `<label class="chk"><input type="checkbox" data-neis-cls="${esc(k)}" ${u.pick.includes(k) ? 'checked' : ''}> ${esc(c.course ? c.course.replace('학교', '') + ' ' : '')}${esc(c.grade)}학년 ${esc(c.cls)}반</label>`; }).join('')}</div>
       <div class="row2"><label>주(월요일)<input type="date" data-neis-week value="${esc(u.week || mondayOf())}"></label><label class="chk"><input type="checkbox" data-neis-replace ${u.replace ? 'checked' : ''}> 내 시간표를 비우고 새로 채우기</label></div>
       <div class="btns"><button type="button" class="primary" data-act="neis-tt">고른 학급 시간표 넣기</button><button type="button" class="ghost" data-act="tt-edit">내 시간표 열기</button></div>`
     : `<p><button type="button" class="primary" data-act="neis-classes">학급 목록 불러오기</button></p>`}
@@ -103,9 +103,11 @@ on('neis-tt', async () => {
     const cells = u.replace ? {} : { ...(desk().cells || {}) };
     let n = 0, sample = false;
     for (const k of u.pick) {
-      const [g, c] = k.split('-');
-      const r = await weekTimetable(u.week || mondayOf(), g, c); sample ||= r.sample;
-      Object.entries(r.cells).forEach(([key, subj]) => { if (!subj || cells[key]) return; cells[key] = `${subj} ${g}-${c}`; n++; });
+      const [course, g, c] = k.split('|');
+      const many = new Set((u.classes || []).map((x) => x.course)).size > 1;
+      const r = await weekTimetable(u.week || mondayOf(), g, c, undefined, course); sample ||= r.sample;
+      const label = many ? classLabel({ course, grade: g, cls: c }) : `${g}-${c}`;
+      Object.entries(r.cells).forEach(([key, subj]) => { if (!subj || cells[key]) return; cells[key] = `${subj} ${label}`; n++; });
     }
     await saveDesk({ cells });
     u.msg.tt = n ? `내 시간표에 ${n}칸을 넣었습니다${sample ? ' (인증키가 없어 학급마다 5칸까지만)' : ''}. 첫 화면 주간 시간표에서 확인하세요.` : '넣을 칸이 없습니다(이미 채워졌거나 이 주 시간표가 없음).';

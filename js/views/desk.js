@@ -197,28 +197,29 @@ function mondayOf(d = new Date()) { const x = new Date(d); const w = x.getDay() 
 async function bindNeisTt(m) {
   const f = m.querySelector('form'), det = m.querySelector('.tt-neis'), msg = m.querySelector('[data-neis-tt-msg]');
   let loaded = false, classes = [];
-  const fillClasses = () => { const g = f.ng.value; f.nc.innerHTML = classes.filter((c) => c.grade === g).map((c) => `<option value="${esc(c.cls)}">${esc(c.cls)}반</option>`).join(''); };
+  const fillClasses = () => { const [co, g] = f.ng.value.split('|'); f.nc.innerHTML = classes.filter((c) => c.grade === g && c.course === co).map((c) => `<option value="${esc(c.cls)}">${esc(c.cls)}반</option>`).join(''); };
   det.addEventListener('toggle', async () => {
     if (!det.open || loaded) return; loaded = true;
     try {
       const { classList } = await import('../neis.js');
       const y = new Date().getMonth() >= 2 ? new Date().getFullYear() : new Date().getFullYear() - 1;
       classes = await classList(y);
-      const gs = [...new Set(classes.map((c) => c.grade))];
-      f.ng.innerHTML = gs.map((g) => `<option value="${esc(g)}">${esc(g)}학년</option>`).join('') || '<option value="">학급 정보 없음</option>';
+      const gs = [...new Map(classes.map((c) => [`${c.course}|${c.grade}`, c])).values()];
+      f.ng.innerHTML = gs.map((c) => `<option value="${esc(c.course)}|${esc(c.grade)}">${esc(c.course ? c.course.replace('학교', '') + ' ' : '')}${esc(c.grade)}학년</option>`).join('') || '<option value="">학급 정보 없음</option>';
       fillClasses();
       if (classes.length && classes.length < 6 && !S.school?.neisKey) msg.textContent = '인증키가 없어 학급 목록이 일부(5개)만 보일 수 있습니다. 관리 화면에 나이스 인증키를 넣으세요.';
     } catch (err) { msg.textContent = `학급 목록을 받지 못했습니다: ${err.message}`; }
   });
   f.ng.addEventListener('change', fillClasses);
   m.querySelector('[data-neis-tt]').onclick = async () => {
-    const g = f.ng.value, c = f.nc.value; if (!g || !c) return (msg.textContent = '학년과 반을 고르세요');
+    const [co, g] = f.ng.value.split('|'), c = f.nc.value; if (!g || !c) return (msg.textContent = '학년과 반을 고르세요');
     msg.textContent = '불러오는 중…';
     try {
       const { weekTimetable } = await import('../neis.js');
-      const r = await weekTimetable(mondayOf(parseDate(f.nw.value || todayStr())), g, c);
+      const r = await weekTimetable(mondayOf(parseDate(f.nw.value || todayStr())), g, c, undefined, co);
+      const lab = new Set(classes.map((x) => x.course)).size > 1 ? `${({ 초등학교: '초', 중학교: '중', 고등학교: '고' })[co] ?? ''}${g}-${c}` : `${g}-${c}`;
       let n = 0;
-      Object.entries(r.cells).forEach(([k, subj]) => { const el = f.querySelector(`[name="c${k}"]`); if (!el || !subj) return; if (f.nempty.checked && el.value.trim()) return; el.value = f.nlabel.checked ? `${subj} ${g}-${c}` : subj; n++; });
+      Object.entries(r.cells).forEach(([k, subj]) => { const el = f.querySelector(`[name="c${k}"]`); if (!el || !subj) return; if (f.nempty.checked && el.value.trim()) return; el.value = f.nlabel.checked ? `${subj} ${lab}` : subj; n++; });
       msg.textContent = r.n ? `${g}학년 ${c}반 ${n}칸을 채웠습니다${r.sample ? ' (인증키가 없어 5칸까지만 받았습니다)' : ''}. 확인하고 저장을 누르세요.` : '이 주에는 나이스 시간표가 없습니다(방학·미입력).';
     } catch (err) { msg.textContent = `시간표를 받지 못했습니다: ${err.message}`; }
   };

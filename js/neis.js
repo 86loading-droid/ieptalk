@@ -88,14 +88,20 @@ export function groupSchedule(rows) {
 export async function classList(year) {
   const { office, school } = neisSchool();
   const { rows } = await neis('classInfo', { ATPT_OFCDC_SC_CODE: office, SD_SCHUL_CODE: school, AY: String(year) }, { maxPages: 2 });
-  return rows.map((r) => ({ grade: String(r.GRADE), cls: String(r.CLASS_NM), course: r.SCHUL_CRSE_SC_NM || '' }));
+  const seen = new Set();
+  return rows.map((r) => ({ grade: String(r.GRADE), cls: String(r.CLASS_NM), course: r.SCHUL_CRSE_SC_NM || '' }))
+    .filter((c) => { const k = `${c.course}|${c.grade}|${c.cls}`; return seen.has(k) ? false : seen.add(k); });
 }
+// 특수학교는 초·중·고 과정마다 1학년 1반이 따로 있으므로 과정을 함께 표시한다(예: 고1-2).
+export const COURSE_SHORT = { 초등학교: '초', 중학교: '중', 고등학교: '고' };
+export const courseShort = (c) => COURSE_SHORT[c] ?? (c ? c.replace(/과정$/, '').slice(0, 2) : '');
+export const classLabel = (c) => `${courseShort(c.course)}${c.grade}-${c.cls}`;
 // 한 주(월~금) 학급 시간표 → { 'k-perio': '과목' } (k: 1=월 … 5=금)
-export async function weekTimetable(mondayIso, grade, cls, kind = neisSchool().kind) {
+export async function weekTimetable(mondayIso, grade, cls, kind = neisSchool().kind, course = '') {
   const { office, school } = neisSchool();
   const { rows, sample } = await neis(ttService(kind), { ATPT_OFCDC_SC_CODE: office, SD_SCHUL_CODE: school, GRADE: String(grade), CLASS_NM: String(cls), TI_FROM_YMD: ymd(mondayIso), TI_TO_YMD: ymd(addDay(mondayIso, 4)) });
   const cells = {};
-  rows.forEach((r) => { const d = new Date(iso(r.ALL_TI_YMD) + 'T00:00:00').getDay(); const k = d >= 1 && d <= 5 ? d : 0; const p = Number(r.PERIO); if (k && p) cells[`${k}-${p}`] = cleanSubject(r.ITRT_CNTNT); });
+  rows.filter((r) => !course || !r.SCHUL_CRSE_SC_NM || r.SCHUL_CRSE_SC_NM === course).forEach((r) => { const d = new Date(iso(r.ALL_TI_YMD) + 'T00:00:00').getDay(); const k = d >= 1 && d <= 5 ? d : 0; const p = Number(r.PERIO); if (k && p) cells[`${k}-${p}`] = cleanSubject(r.ITRT_CNTNT); });
   return { cells, sample, n: rows.length };
 }
 // 과목 이름 정리: 앞의 「[기]」(기본교육과정)·「[공]」 같은 대괄호 표시와 「- 」를 뺀다(교수님 확정 2026-12-02).

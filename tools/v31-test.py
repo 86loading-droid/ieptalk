@@ -9,8 +9,16 @@ OUT = os.environ.get('OUT', '/tmp')
 _orig = neis_body
 def neis_body(svc, q):  # [기] 붙은 특수학교 시간표 흉내
   r = _orig(svc, q)
-  if svc.endswith('Timetable') and svc in r:
-    for row in r[svc][1]['row']: row['ITRT_CNTNT'] = '[기]' + row['ITRT_CNTNT'].lstrip('- ')
+  if svc.endswith('Timetable') and svc in r:  # 특수학교처럼 중·고 과정에 같은 학년·반이 있음
+    rows = r[svc][1]['row']
+    for row in rows: row['ITRT_CNTNT'] = '[기]' + row['ITRT_CNTNT'].lstrip('- '); row['SCHUL_CRSE_SC_NM'] = '중학교'
+    extra = [dict(x, ITRT_CNTNT='[기]진로와 직업', SCHUL_CRSE_SC_NM='고등학교') for x in rows]
+    r[svc][1]['row'] = extra + rows
+    r[svc][0]['head'][0]['list_total_count'] = len(extra + rows)
+  if svc == 'classInfo' and svc in r:
+    rows = [{'GRADE': g, 'CLASS_NM': c, 'SCHUL_CRSE_SC_NM': co} for co in ['중학교', '고등학교'] for g in '123' for c in '12']
+    rows += [rows[0]]  # 같은 줄이 두 번 와도 한 번만
+    r[svc][1]['row'] = rows; r[svc][0]['head'][0]['list_total_count'] = len(rows)
   return r
 async def neis_route2(route):
   from urllib.parse import urlparse, parse_qs
@@ -61,15 +69,15 @@ async def main():
       chk(n3 == n1, f'resync same count {n3}')
       # 내 시간표 채우기
       await pg.click('[data-act="neis-classes"]'); await pg.wait_for_timeout(600)
-      chk(await pg.locator('[data-neis-cls]').count() == 6, 'classes listed')
-      await pg.check('[data-neis-cls="2-1"]'); await pg.check('[data-neis-cls="3-2"]')
+      chk(await pg.locator('[data-neis-cls]').count() == 12, 'classes listed by course, deduped')
+      await pg.check('[data-neis-cls="중학교|2|1"]'); await pg.check('[data-neis-cls="고등학교|3|2"]')
       await pg.fill('[data-neis-week]', '2027-03-08'); await pg.dispatch_event('[data-neis-week]', 'change')
       await pg.check('[data-neis-replace]')
       await pg.click('[data-act="neis-tt"]'); await pg.wait_for_timeout(900)
       cells = await pg.evaluate("async()=>{const st=await import('./js/state.js');return st.S.desk?.cells||{}}")
       vals = list(cells.values())
-      chk(cells.get('1-1') == '국어 2-1' and not any('[기]' in v for v in vals), f'timetable cells clean {cells}')
-      chk(cells.get('1-2') == '수학 2-1' and '3-2' not in cells.get('1-1', ''), 'first class wins, empty only')
+      chk(cells.get('1-1') == '국어 중2-1' and not any('[기]' in v for v in vals), f'timetable cells clean, course filtered {cells}')
+      chk(cells.get('1-2') == '수학 중2-1' and not any('진로와 직업 중' in v for v in vals) and '고3-2' not in cells.get('1-1', ''), 'first class wins, empty only, high course rows not mixed')
       chk('칸을 넣었습니다' in await pg.inner_text('#main'), 'tt message')
       # 교사: 내 인증키
       await pg.goto(B + '?demo=1&as=teacher#/neis'); await pg.wait_for_timeout(1000)
