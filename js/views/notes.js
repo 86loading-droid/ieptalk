@@ -104,7 +104,7 @@ export function notesTab(s) {
       <label class="nt-f">찾기<input type="search" id="nt-q-${sid}" value="${esc(f.q)}" placeholder="낱말" data-change="nt-filter" data-sid="${sid}" data-f="q"></label>
       <label class="chk nt-f"><input type="checkbox" data-change="nt-filter" data-sid="${sid}" data-f="star" ${f.star ? 'checked' : ''}> ★만</label>
     </div>
-    <div class="bar"><small class="muted">보이는 메모 ${list.length}건</small><span class="grow"></span><button type="button" class="ghost sm" data-act="nt-copy" data-sid="${sid}" ${list.length ? '' : 'disabled'}>보이는 메모 복사</button></div>
+    <div class="bar"><small class="muted">보이는 메모 ${list.length}건</small><span class="grow"></span><button type="button" class="ghost sm" data-act="nt-copy" data-sid="${sid}" ${list.length ? '' : 'disabled'}>보이는 메모 복사</button><button type="button" class="ghost sm" data-act="nt-neis" data-sid="${sid}" ${list.length ? '' : 'disabled'}>나이스 행동특성 초안</button></div>
     ${order.length ? order.map((k) => `<div class="nt-group"><h3 class="nt-gh">${esc(f.view === 'date' ? dLong(k) : k)} <small class="muted">${groups.get(k).length}건</small></h3><ul class="nt-list">${groups.get(k).map((n) => noteCard(sid, n)).join('')}</ul></div>`).join('') : '<p class="muted">조건에 맞는 메모가 없습니다.</p>'}
   </section>`;
 }
@@ -189,6 +189,32 @@ on('nt-copy', async (el) => {
   const head = `관찰 메모 ${list.length}건 (${f.view === 'date' ? '날짜별' : f.view === 'sit' ? '상황별' : '교과별'}${f.subj ? ` · 교과 ${f.subj}` : ''}${f.sit ? ` · 상황 ${f.sit}` : ''}${f.tag ? ` · ${f.tag}` : ''})`;
   const ok = await copyText([head, ...list.map(noteLine)].join('\n'));
   toast(ok ? '보이는 메모를 복사했습니다' : '복사하지 못했습니다');
+});
+
+// 나이스 행동특성 및 종합의견 초안: 보이는 메모를 종류 순서로 모아 문장으로 잇는다(날짜·이름·건강·보호자 연락은 넣지 않음).
+// 해석·평가 낱말은 더하지 않는다. 한도 1,500바이트(한글 약 500자)를 표시하고, 교사가 기재요령에 맞게 고쳐 쓴다.
+const NEIS_ORDER = ['잘한 점·성장', '학습 반응', '의사소통', '사회성·또래', '행동 관찰', 'IEP 목표 관련', '기타', ''];
+const NEIS_SKIP = ['건강·컨디션', '보호자 연락'];
+export function neisDraft(list) {
+  const pickTag = (n) => (n.tags || []).find((t) => !NEIS_SKIP.includes(t)) ?? ((n.tags || []).length ? null : '');
+  const rows = list.filter((n) => pickTag(n) !== null && String(n.text || '').trim());
+  const skipped = list.length - rows.length;
+  rows.sort((a, b) => NEIS_ORDER.indexOf(pickTag(a) || '') - NEIS_ORDER.indexOf(pickTag(b) || '') || ((a.date || '') > (b.date || '') ? 1 : -1));
+  const seen = new Set();
+  const sent = rows.map((n) => {
+    let t = String(n.text).replace(/\s+/g, ' ').trim().replace(/[.。]+$/, '');
+    const where = n.sit && !['기타', '수업 중'].includes(n.sit) ? `${n.sit}에 ` : n.subj && n.subj !== '기타' ? `${n.subj} 시간에 ` : '';
+    return `${where}${t}.`;
+  }).filter((x) => (seen.has(x) ? false : seen.add(x)));
+  return { text: sent.join(' '), used: rows.length, skipped };
+}
+on('nt-neis', (el) => {
+  const sid = el.dataset.sid, d = neisDraft(filtered(sid));
+  openModal(`<form><h2>나이스 행동특성 및 종합의견 초안</h2>
+    <p class="small">보이는 관찰 메모 ${d.used}건을 모아 이은 초안입니다${d.skipped ? `(건강·컨디션, 보호자 연락 등 ${d.skipped}건은 뺌)` : ''}. 관찰한 사실만 있고 평가 문장은 없습니다. 학교생활기록부 기재요령에 맞게 고쳐 쓴 뒤 「나이스용 정리·복사」로 붙여 넣으세요.</p>
+    <p class="small muted">학생 실명, 다른 학생 이름, 진단명·약 이름, 날짜가 들어가지 않았는지 확인하세요. 메모를 짧게 적었다면 문장 끝맺음(~함, ~음)을 다듬어 주세요.</p>
+    <textarea class="nt-neis-ta" rows="12" data-neis="1500">${esc(d.text)}</textarea>
+    <div class="actions"><span class="grow"></span><button type="button" class="ghost" data-close>닫기</button></div></form>`, { wide: true });
 });
 
 // 메모 입력 중 내용 유지(다른 자료가 바뀌어 화면을 다시 그려도 지워지지 않게)와 Ctrl+Enter 저장

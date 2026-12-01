@@ -163,6 +163,12 @@ on('tt-edit', () => {
   const ps = periods(), L = lunch();
   const html = `<form class="tt-form"><h2>내 주간 시간표</h2>
     <p class="small muted">교시 시간과 요일별 과목(학급·장소를 함께 적어도 됩니다)을 넣으세요. 나만 보는 시간표입니다.</p>
+    <details class="tt-neis"><summary>나이스에서 학급 시간표 불러오기</summary>
+      <div class="row3"><label>학년<select name="ng"><option value="">불러오는 중…</option></select></label><label>반<select name="nc"></select></label><label>주(월요일)<input type="date" name="nw" value="${mondayOf()}"></label></div>
+      <div class="tt-neis-opts"><label class="chk small"><input type="checkbox" name="nlabel" checked> 과목 뒤에 학급 붙이기(예: 국어 3-2)</label><label class="chk small"><input type="checkbox" name="nempty" checked> 빈 칸만 채우기(여러 학급을 차례로 불러올 때)</label>
+      <button type="button" class="ghost sm" data-neis-tt>불러오기</button></div>
+      <p class="small muted" data-neis-tt-msg aria-live="polite">학교는 관리 화면의 나이스 학교 코드를 씁니다. 불러온 뒤 표를 확인하고 저장을 누르세요.</p>
+    </details>
     <div class="tt-wrap"><table class="tt edit"><thead><tr><th>교시</th><th>시작</th><th>끝</th>${DAYS.map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>
     ${ps.map(([s, e], i) => `<tr><th>${i + 1}</th><td><input type="time" name="s${i}" value="${s}" required></td><td><input type="time" name="e${i}" value="${e}" required></td>${DAYS.map((_, k) => `<td><input name="c${k + 1}-${i + 1}" value="${esc(cell(k + 1, i + 1))}" aria-label="${DAYS[k]}요일 ${i + 1}교시"></td>`).join('')}</tr>`).join('')}
     </tbody></table></div>
@@ -171,6 +177,7 @@ on('tt-edit', () => {
     <div class="actions"><span class="grow"></span><button type="button" class="ghost" data-close>취소</button><button type="submit" class="primary">저장</button></div></form>`;
   openModal(html, {
     wide: true,
+    onOpen: (m) => bindNeisTt(m),
     onSubmit: async (fd) => {
       const np = Math.max(1, Math.min(10, Number(fd.get('np')) || ps.length));
       const out = [], cells = {};
@@ -184,5 +191,37 @@ on('tt-edit', () => {
     }
   });
 });
+
+// 나이스 시간표: 학급 목록을 받아 학년·반을 고르고, 고른 주의 학급 시간표를 편집 표에 채운다(저장은 교사가 누름).
+function mondayOf(d = new Date()) { const x = new Date(d); const w = x.getDay() || 7; x.setDate(x.getDate() - (w - 1)); return todayStr(x); }
+async function bindNeisTt(m) {
+  const f = m.querySelector('form'), det = m.querySelector('.tt-neis'), msg = m.querySelector('[data-neis-tt-msg]');
+  let loaded = false, classes = [];
+  const fillClasses = () => { const g = f.ng.value; f.nc.innerHTML = classes.filter((c) => c.grade === g).map((c) => `<option value="${esc(c.cls)}">${esc(c.cls)}반</option>`).join(''); };
+  det.addEventListener('toggle', async () => {
+    if (!det.open || loaded) return; loaded = true;
+    try {
+      const { classList } = await import('../neis.js');
+      const y = new Date().getMonth() >= 2 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+      classes = await classList(y);
+      const gs = [...new Set(classes.map((c) => c.grade))];
+      f.ng.innerHTML = gs.map((g) => `<option value="${esc(g)}">${esc(g)}학년</option>`).join('') || '<option value="">학급 정보 없음</option>';
+      fillClasses();
+      if (classes.length && classes.length < 6 && !S.school?.neisKey) msg.textContent = '인증키가 없어 학급 목록이 일부(5개)만 보일 수 있습니다. 관리 화면에 나이스 인증키를 넣으세요.';
+    } catch (err) { msg.textContent = `학급 목록을 받지 못했습니다: ${err.message}`; }
+  });
+  f.ng.addEventListener('change', fillClasses);
+  m.querySelector('[data-neis-tt]').onclick = async () => {
+    const g = f.ng.value, c = f.nc.value; if (!g || !c) return (msg.textContent = '학년과 반을 고르세요');
+    msg.textContent = '불러오는 중…';
+    try {
+      const { weekTimetable } = await import('../neis.js');
+      const r = await weekTimetable(mondayOf(parseDate(f.nw.value || todayStr())), g, c);
+      let n = 0;
+      Object.entries(r.cells).forEach(([k, subj]) => { const el = f.querySelector(`[name="c${k}"]`); if (!el || !subj) return; if (f.nempty.checked && el.value.trim()) return; el.value = f.nlabel.checked ? `${subj} ${g}-${c}` : subj; n++; });
+      msg.textContent = r.n ? `${g}학년 ${c}반 ${n}칸을 채웠습니다${r.sample ? ' (인증키가 없어 5칸까지만 받았습니다)' : ''}. 확인하고 저장을 누르세요.` : '이 주에는 나이스 시간표가 없습니다(방학·미입력).';
+    } catch (err) { msg.textContent = `시간표를 받지 못했습니다: ${err.message}`; }
+  };
+}
 
 export { nameOf };

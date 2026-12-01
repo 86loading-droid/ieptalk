@@ -14,6 +14,8 @@ import * as Team from './views/team.js';
 import { ringSos } from './views/team.js';
 import { alertsBar } from './views/alerts.js';
 import './views/acadImport.js';
+import './views/neisui.js';
+import './views/neisroster.js';
 import './views/observe.js';
 import { maybeShowGuide } from './views/guide.js';
 import { prepareTour, renderTour } from './views/tour.js';

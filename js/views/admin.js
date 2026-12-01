@@ -46,11 +46,15 @@ export function render() {
         <label>재검토 제안 건수<input type="number" name="reviewN" min="2" max="10" value="${esc(sc.reviewN ?? 3)}"></label>
         <label>재검토 기간(일)<input type="number" name="reviewDays" min="7" max="120" value="${esc(sc.reviewDays ?? 30)}"></label></div>
         <p class="small muted">회고 기한은 법정 수치가 없어 학교가 정하는 값입니다. 정한 기간 안 사후 기록이 기준 건수 이상이면 행동지원계획 재검토를 제안합니다.</p></fieldset>
-      <fieldset><legend>첫 화면 급식·날씨</legend>
+      <fieldset><legend>나이스(NEIS) 연동 · 첫 화면 급식·날씨</legend>
         <div class="row3"><label>급식 학교 이름<input name="mealSchoolName" value="${esc(sc.mealSchoolName || DEFAULT_PLACE.mealSchoolName)}"></label>
         <label>교육청 코드<input name="mealOffice" value="${esc(sc.mealOffice || DEFAULT_PLACE.mealOffice)}"></label>
         <label>학교 코드<input name="mealSchool" value="${esc(sc.mealSchool || DEFAULT_PLACE.mealSchool)}"></label></div>
         <p class="small"><button type="button" class="ghost sm" data-act="find-school">학교 이름으로 코드 찾기(NEIS)</button> <span class="muted" data-school-hits></span></p>
+        <label>학교급(시간표 종류)<select name="neisKind">${['', '초등학교', '중학교', '고등학교', '특수학교'].map((k) => `<option value="${k}" ${(sc.neisKind || '') === k ? 'selected' : ''}>${k || '학교 찾기로 자동'}</option>`).join('')}</select></label>
+        <label>나이스 교육정보 개방 포털 인증키<input name="neisKey" value="${esc(sc.neisKey || '')}" autocomplete="off" spellcheck="false" placeholder="open.neis.go.kr 에서 무료로 발급한 인증키"><small class="muted">학사일정·시간표 전체를 받을 때 필요합니다(없으면 나이스가 맛보기 5건만 줍니다).</small></label>
+        <p class="small"><button type="button" class="ghost sm" data-act="neis-test">나이스 연결 시험</button> <span class="muted" data-neis-test aria-live="polite"></span></p>
+        <p class="small muted">인증키는 학생 정보가 아닌 공개 자료(학교·학사일정·시간표·급식)를 받는 열쇠입니다. 학교 구성원이 함께 쓰므로 개인 비밀번호를 넣지 마세요.</p>
         <div class="row3"><label>날씨 지역 이름<input name="wxName" value="${esc(sc.wxName || DEFAULT_PLACE.wxName)}"></label>
         <label>위도<input name="wxLat" inputmode="decimal" value="${esc(sc.wxLat ?? DEFAULT_PLACE.wxLat)}"></label>
         <label>경도<input name="wxLon" inputmode="decimal" value="${esc(sc.wxLon ?? DEFAULT_PLACE.wxLon)}"></label></div>
@@ -60,7 +64,7 @@ export function render() {
   </section>
   <section class="card"><h2 class="h3">학사일정 파일로 넣기</h2>
     <p class="small">학교 학사일정 파일(엑셀 xlsx·xls·csv, 한글 hwp·hwpx, PDF)을 올리면 날짜와 일정 이름을 찾아 미리 보여 줍니다. 고친 뒤 고른 것만 달력에 넣습니다. 파일은 이 브라우저 안에서만 읽습니다.</p>
-    <div class="btns"><button type="button" class="primary" data-act="acad-import">파일 올리기</button><a class="btn-link sm" href="#/calendar">달력 보기</a></div>
+    <div class="btns"><button type="button" class="primary" data-act="acad-import">파일 올리기</button><button type="button" class="ghost" data-act="acad-neis">나이스에서 불러오기</button><a class="btn-link sm" href="#/calendar">달력 보기</a></div>
     <p class="small muted">지금 들어 있는 학사일정 ${S.acad.length}건</p>
   </section>
   <section class="card"><h2 class="h3">시험용 봇 교사</h2>
@@ -111,8 +115,19 @@ on('find-school', async (el) => {
     if (!hits.length) { out.textContent = '찾지 못했습니다. 학교 이름을 정확히 적어 주세요.'; return; }
     const h = hits[0];
     f.querySelector('[name="mealOffice"]').value = h.office; f.querySelector('[name="mealSchool"]').value = h.code; f.querySelector('[name="mealSchoolName"]').value = h.name;
+    const kd = f.querySelector('[name="neisKind"]'); if (kd && ['초등학교', '중학교', '고등학교', '특수학교'].includes(h.kind)) kd.value = h.kind;
     out.textContent = `${h.name}(${h.kind}) · ${h.addr}${hits.length > 1 ? ` 외 ${hits.length - 1}곳` : ''} — 저장을 눌러 주세요`;
   } catch { out.textContent = '조회하지 못했습니다(인터넷 연결 확인).'; toast2('학교 코드 조회 실패'); }
+});
+on('neis-test', async (el) => {
+  const out = el.closest('form').querySelector('[data-neis-test]'); out.textContent = '시험 중…';
+  const { neis, neisSchool, neisKey } = await import('../neis.js');
+  const sc = neisSchool(), y = new Date().getMonth() >= 2 ? new Date().getFullYear() : new Date().getFullYear() - 1;
+  try {
+    const cl = await neis('classInfo', { ATPT_OFCDC_SC_CODE: sc.office, SD_SCHUL_CODE: sc.school, AY: String(y) }, { maxPages: 1 });
+    const ev = await neis('SchoolSchedule', { ATPT_OFCDC_SC_CODE: sc.office, SD_SCHUL_CODE: sc.school, AA_FROM_YMD: `${y}0301`, AA_TO_YMD: `${y + 1}0228` }, { maxPages: 1 });
+    out.textContent = `${sc.name}: 학급 ${cl.total}개, ${y}학년도 학사일정 ${ev.total}건 · ${neisKey() ? (ev.rows.length >= Math.min(ev.total, 1000) ? '인증키 정상(전체 받기 가능)' : '인증키 확인 필요') : '인증키 없음 — 맛보기 5건만 받습니다'} (저장 전이면 저장 뒤 다시 시험하세요)`;
+  } catch (err) { out.textContent = `연결 실패: ${err.message}`; }
 });
 on('acc-log-filter', (el) => { S.ui.accLog = el.value; rerender(); });
 on('inv-del', async (el) => { if (!confirmInline(el)) return; await S.store.remove('invites', {}, el.dataset.id); });

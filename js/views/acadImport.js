@@ -52,7 +52,7 @@ function preview(state) {
   </form>`;
 }
 
-export function openImport() {
+export function openImport(preset = null) {
   if (!isAdmin()) return toast('학사일정은 관리자만 넣을 수 있습니다');
   const modal = openModal(step1(), { wide: true });
   const st = { evs: [] };
@@ -113,7 +113,21 @@ export function openImport() {
     });
   };
   bindStep1();
+  if (preset) read(async () => preset, preset.name);
 }
 
 on('acad-import', () => openImport());
+// 나이스 학사일정 불러오기: 학년도(3월~다음 해 2월) 일정을 같은 이름이 이어지는 날끼리 묶어 미리보기로 보낸다.
+on('acad-neis', async () => {
+  if (!isAdmin()) return toast('학사일정은 관리자만 넣을 수 있습니다');
+  const { schoolSchedule, neisSchool } = await import('../neis.js');
+  const y = defaultYear(), sc = neisSchool();
+  toast(`${sc.name} ${y}학년도 학사일정을 나이스에서 받는 중…`);
+  try {
+    const r = await schoolSchedule(`${y}-03-01`, `${y + 1}-02-28`);
+    if (!r.lines.length) return toast('나이스에 이 학년도 학사일정이 없습니다');
+    openImport({ name: `나이스 ${sc.name} ${y}학년도`, kind: '나이스 학사일정', lines: [`${y}학년도`, ...r.lines],
+      warn: r.sample ? `인증키가 없어 나이스가 ${r.total}건 가운데 앞 5건만 보냈습니다. 관리 화면에 나이스 인증키를 넣으면 전체를 받습니다.` : '' });
+  } catch (err) { toast(`나이스 학사일정을 받지 못했습니다: ${err.message}`); }
+});
 export { fmtDate };

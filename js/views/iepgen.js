@@ -219,7 +219,7 @@ export function openIepGen(sid) {
         <button type="button" class="sm" data-ig-act="redraft">새 초안으로 바꾸기</button></div>` : ''}
       <div class="ig-edhead"><label for="ig-draft" class="small"><b>IEP 초안</b> <span class="tiny muted" data-ig-state>${e.dirty ? '· 고친 글' : '· 자동 초안'}</span></label><span class="grow"></span>
         <button type="button" class="ghost sm" data-ig-act="reset" ${e.dirty ? '' : 'hidden'}>처음 초안으로 되돌리기</button></div>
-      <textarea id="ig-draft" class="ig-doc ig-edit" data-igin="draft" rows="${rows}" spellcheck="false" aria-describedby="ig-hint">${esc(e.text)}</textarea>
+      <textarea id="ig-draft" class="ig-doc ig-edit" data-neis="0" data-igin="draft" rows="${rows}" spellcheck="false" aria-describedby="ig-hint">${esc(e.text)}</textarea>
       <details class="ig-gf" ${e.gopen ? 'open' : ''}><summary class="small">목표 카드에 들어갈 조건·행동·기준 고치기 <small class="muted">(진전도 그래프·경고에 쓰임)</small></summary>
         ${GF.map(([k, l]) => `<label class="small">${l}<input data-iggf="${k}" value="${esc(e.g[k] || '')}"></label>`).join('')}
         <p class="tiny muted" data-ig-miss>${esc(missLine(e.g))}</p></details>

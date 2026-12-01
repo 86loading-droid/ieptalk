@@ -43,7 +43,7 @@ export function render(route) {
       <p class="small">담당 ${esc(nameOf(s.caseManager))} · 목표 ${gs.length}개 · 표적행동 ${ts.length}개</p>
       <div class="avatars">${(s.teamUids || []).map((u) => avatar(u, 'sm')).join('')}</div></a>`;
   }).join('');
-  return `<div class="page-head"><h1>학생·IEP</h1><button type="button" class="primary" data-act="stu-new">학생 추가</button></div>
+  return `<div class="page-head"><h1>학생·IEP</h1><div class="btns"><button type="button" class="ghost" data-act="stu-neis">나이스 명렬표로 여러 명</button><button type="button" class="primary" data-act="stu-new">학생 추가</button></div></div>
     <p class="muted small">시연판에는 가명·가상 학생만 넣습니다.</p>
     <div class="grid">${cards || '<section class="card"><p>아직 학생이 없습니다. 「학생 추가」를 누르거나 관리 화면에서 가상 학생 예시를 넣으세요.</p></section>'}</div>`;
 }

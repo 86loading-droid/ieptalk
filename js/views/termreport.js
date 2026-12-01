@@ -151,7 +151,7 @@ export function termTab(s) {
       <p class="small">넣을 항목: ${SECS.map(([k, l]) => `<label class="tr-chk"><input type="checkbox" data-change="tr-sec" data-sid="${sid}" data-k="${k}" ${u.secs[k] !== false ? 'checked' : ''}> ${l}</label>`).join(' ')}</p>
       <div class="tr-fields">
         <label>장애 특성 <small class="muted">진단명·약 이름 대신 학습과 생활에서 보이는 특성을 적습니다</small><textarea id="tr-traits" rows="3" data-tr="traits" data-sid="${sid}">${esc(ed.traits)}</textarea></label>
-        <label>종합 의견 <small class="muted">자료에서 셈한 사실로 만든 초안 — 해석과 평가는 교사가 더합니다</small><textarea id="tr-opinion" rows="5" data-tr="opinion" data-sid="${sid}">${esc(ed.opinion)}</textarea></label>
+        <label>종합 의견 <small class="muted">자료에서 셈한 사실로 만든 초안 — 해석과 평가는 교사가 더합니다</small><textarea id="tr-opinion" rows="5" data-neis="1500" data-tr="opinion" data-sid="${sid}">${esc(ed.opinion)}</textarea></label>
         <label>다음 학기 제언<textarea id="tr-next" rows="4" data-tr="next" data-sid="${sid}">${esc(ed.next)}</textarea></label>
       </div>
       <p class="tiny muted">${saved ? `저장됨: ${esc(nameOf(saved.updatedBy))} · ${esc(new Date(saved.updatedAt).toLocaleString('ko-KR'))}` : '아직 저장하지 않았습니다. 저장하면 이 기간의 글이 학생 기록에 남습니다(교사만 볼 수 있음).'} <button type="button" class="link sm" data-act="tr-redraft" data-sid="${sid}">자료로 초안 다시 만들기</button></p>
